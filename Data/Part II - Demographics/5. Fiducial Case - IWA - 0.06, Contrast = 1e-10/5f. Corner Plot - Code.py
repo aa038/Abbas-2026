@@ -157,7 +157,7 @@ e_alpha   = 3.7
 e_beta    = 46.2
 freq      = 3.98
 eta_Earth = freq * (1.4 ** (alpha+1) - 0.8 ** (alpha+1)) / (3.4 ** (alpha+1) - 0.5 ** (alpha+1))
-eta_Earth = eta_Earth * (2.35 ** (beta+1) - 0.65 ** (beta+1)) / (10 ** (beta+1) - 0.03 ** (beta+1))
+eta_Earth = eta_Earth * hz_fraction({'beta': beta, 'e_alpha': e_alpha, 'e_beta': e_beta})
 eta_Earth = eta_Earth * 100
 true_vals = [alpha, beta, gamma, e_alpha, e_beta, freq, eta_Earth]
 

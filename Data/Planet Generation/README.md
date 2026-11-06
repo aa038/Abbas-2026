@@ -18,13 +18,7 @@ python "Data/Planet Generation/2. Planet Radius to Mass and Albedo.py"
 
 This will (re)create `SAG13 Planet Catalog.csv`.  
 The second script **overwrites** the same CSV in place by adding `Mp_Mearth`, `albedo`, and `HZ`.
-If you want two separate catalogs with and without mass, change the save path in `2. Planet Radius to Mass and Albedo.py`
-
-## Determinism & re-runs
-- Both scripts set `SEED = 42`. That makes the catalog **bit-for-bit reproducible** for the paper.
-- If you delete or change the seed, the catalog **will change** (planet counts and properties).
-- For paper reproduction, **do not edit** the CSV by hand and **do not** change the seeds.
-- If you intentionally regenerate a new population for experiments, commit it separately and note the seed.
+If you want two separate catalogs with and without mass, change the save path in `2. Planet Radius to Mass and Albedo.py`.
 
 ## Tunable ranges (Part 1)
 - `Rp_range = [0.5, 3.4]` (Earth radii)

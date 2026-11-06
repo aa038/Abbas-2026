@@ -64,16 +64,15 @@ np.random.seed(SEED)                   # For the Orbituary internal draws
 # --------------------------------------------------------------------------- #
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>> USER-TUNABLE LIMITS <<<<<<<<<<<<<<<<<<<<<<<<<< #
-CONTRAST_FLOOR   = 4e-11
-#CONTRAST_FLOOR   = 2.5e-11
+CONTRAST_FLOOR   = 2.5e-11
+#CONTRAST_FLOOR  = 4e-11
 
-output_file_name = "3. AC Observing Log - 4e-11.csv"
+output_file_name = "3. AC Observing Log - 2.5e-11.csv"
 #output_file_name = "3. AC Observing Log - 4e-11.csv"
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< #
 
 # -------------------------------  Constants  ------------------------------- #
 # Telescope Parameters
-CONTRAST_FLOOR = 4e-11        # Contrast floor for this fiducial-case directory
 IWA            = 0.06           # Inner working angle in arcsec
 OWA            = 1              # Outer working angle in arcsec
 
@@ -438,10 +437,8 @@ def detectability_fraction(sep_arcsec, r3D_AU, phase_func, Rp_RE, albedo, IWA = 
     This is a proxy for how "detectable" the planet is at some future time t
     Computing this minimizes the risk for non-detections at an epoch suggested by the adaptive scheduler
     """
-    sep_mask      = sepCheck(sep_arcsec, IWA, OWA)
-    contrast_mask = contrastCheck(phase_func, Rp_RE, r3D_AU, albedo, contrast_floor)
+    sep_mask = sepCheck(sep_arcsec, IWA, OWA)
 
-    #det_mask = sep_mask & contrast_mask
     det_mask = sep_mask    
 
     # Total number of orbits

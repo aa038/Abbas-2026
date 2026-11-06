@@ -75,7 +75,7 @@ def HZ(L):
 # Get the path to the current directory
 curr_dir   = Path(__file__).resolve().parent
 parent_dir = curr_dir.parent
-data_dir   = parent_dir.parent / "Planet Generation"
+data_dir   = parent_dir.parent.parent / "Planet Generation"
 
 # Read in the MCMC fit
 mcmc_chain = pd.read_csv(curr_dir / "5e. Fit, N = 1e4.csv")

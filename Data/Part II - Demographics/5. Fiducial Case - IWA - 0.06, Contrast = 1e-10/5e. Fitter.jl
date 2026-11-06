@@ -63,6 +63,7 @@ addprocs(N_CORES)
 @everywhere using Turing, MCMCChains, DataFrames, CSV, Distributions
 @everywhere using StatsBase: quantile
 @everywhere using ForwardDiff
+@everywhere using LinearAlgebra
 
 # Define type aliases for convenience (using the default Float64)
 const VI   = Vector{Int}
@@ -260,24 +261,20 @@ double-counting the prior.
     planet_bin_weights = Vector{Vector{Float64}}()
     planet_ids         = String[]
 
+    # Loop through all the planets, after grouping the samples by planet
     for planet_samples in groupby(posterior_samples, :PlanetID)
 
         # Extract the planet ID
         planet_id = string(first(planet_samples.PlanetID))
 
-        # Find the radius and stellar mass bin
+        # Find the radius and stellar mass bin, since this is unchanged across posteriors
         rad_bin  = find_analysis_bin(Float64(first(planet_samples.Rp_REarth)), rad_lower, rad_upper)
         star_bin = find_analysis_bin(Float64(first(planet_samples.M_sol)), star_lower, star_upper)
 
-        if rad_bin == 0 || star_bin == 0
-            println("Skipping $(planet_id): radius or stellar mass is outside the analysis grid")
-            continue
-        end
-
         # Dictionary to count posterior samples in each occupied (period, ecc) bin
         bin_counts = Dict{Tuple{Int,Int},Int}()
-        n_inside = 0
 
+        # Loop through each sample
         for sample in eachrow(planet_samples)
 
             # Find the (period, ecc) cell for each posterior sample
@@ -291,19 +288,20 @@ double-counting the prior.
             # Increment the counts in the bin by 1
             key = (per_bin, ecc_bin)
             bin_counts[key] = get(bin_counts, key, 0) + 1
-
-            n_inside += 1
         end
 
-        if n_inside == 0
-            println("Skipping $(planet_id): no posterior samples are inside the analysis grid")
+        # Total number of samples for this planet
+        n_samp = sum(values(bin_counts))
+
+        if n_samp == 0
             continue
         end
 
         indices = Int[]
         weights = Float64[]
 
-        for ((per_bin, ecc_bin), count) in sort(collect(bin_counts))
+        # Divide each posterior-bin probability by its interim-prior mass
+        for ((per_bin, ecc_bin), count) in bin_counts
             
             # Convert the 4D bin into a flat index
             flat_index = (
@@ -321,7 +319,7 @@ double-counting the prior.
             total_prior = period_prior_mass * ecc_prior_mass
 
             # Posterior probability from sample counts
-            posterior_bin_probability = count / n_inside
+            posterior_bin_probability = count / n_samp
 
             push!(indices, flat_index)
             push!(weights, posterior_bin_probability / total_prior)
@@ -344,7 +342,6 @@ OR model defined as a power law in radius, period, stellar mass and beta functio
     alpha   = model_params[:alpha]
     beta    = model_params[:beta]
     freq    = model_params[:freq]
-    gamma   = model_params[:gamma]
     e_alpha = model_params[:e_alpha]
     e_beta  = model_params[:e_beta]
 
@@ -357,10 +354,6 @@ OR model defined as a power law in radius, period, stellar mass and beta functio
 
     ecc_lower = bin_edges[:ecc][1]
     ecc_upper = bin_edges[:ecc][2]
-
-    stellar_mass_lower = bin_edges[:stellar_mass][1]
-    stellar_mass_upper = bin_edges[:stellar_mass][2]
-    stellar_mass_centres = 0.5 .* (stellar_mass_lower .+ stellar_mass_upper)
 
     # ---- Radius term ---- #
     if abs(alpha+1) < 1e-3
@@ -402,9 +395,6 @@ OR model defined as a power law in radius, period, stellar mass and beta functio
     model = freq .* (rad_terms ./ rad_norm) .* (per_terms ./ per_norm)'
 
     model = reshape(model, size(model,1), size(model,2), 1) .* reshape(ecc_terms, 1, 1, :)
-
-    stellar_term = (stellar_mass_centres ./ 1.0).^gamma  # OR normalised to 1 solar mass, hence the division by 1.0
-    model = model .* reshape(stellar_term, 1, 1, 1, :)
     # ------------------------------ #
 
     return model
@@ -437,51 +427,70 @@ direct_imaging_data[:tplot] = bin_tplot(direct_imaging_data[:tplot], direct_imag
 di_tplot_masked, per_inds, rad_inds, ecc_inds, di_bin_edges = crop_di_region(direct_imaging_data, direct_imaging_analysis_regions, stellar_mass_bins[:edges])
 di_tplot_masked .= max.(di_tplot_masked, 1e-10)
 
-# Load one final Orbituary P/e posterior sample set per detected planet.
+# Load one final Orbituary P/e posterior sample set per detected planet
 posterior_samples_file = joinpath(curr_dir, "5d. Planet Posterior Samples.csv")
 posterior_samples = CSV.read(posterior_samples_file, DataFrame)
 
 # Distribute each planet's posterior probability across its occupied P/e bins,
 # correcting each bin for the priors used to generate the posterior.
+# Planet bin indices - What P+e bins does this planet have non-zero posterior weight
+# Planet bin weights - What is the planet's posterior weight in this bin normalised by the prior weight on the bin
+# Planet IDs - 1D array with each entry corresponding to a planet (same length as planet_bin_indices and planet_bin_weights)
 planet_bin_indices, planet_bin_weights, planet_ids = create_posterior_event_weights(posterior_samples, di_bin_edges)
 
 println("Loaded posterior likelihood contributions for $(length(planet_ids)) planets")
 
+# ------------------------------  Likelihood Setup  ------------------------------ #
+# Flatten the planet grid while retaining stellar mass bins as columns
+n_cells         = prod(size(di_tplot_masked)[1:3])
+di_tplot_matrix = reshape(di_tplot_masked, n_cells, :)
+
+# Compute the stellar mass centres
+stellar_mass_lower, stellar_mass_upper = di_bin_edges[:stellar_mass]
+stellar_mass_centres = 0.5 .* (stellar_mass_lower .+ stellar_mass_upper)
+
+# Decode each occupied posterior bin once
+planet_cell_indices = [mod1.(indices, n_cells) for indices in planet_bin_indices]
+planet_star_indices = [div.(indices .- 1, n_cells) .+ 1 for indices in planet_bin_indices]
+
+# Fold the fixed completeness values into the posterior weights
+di_tplot_flat        = vec(di_tplot_masked)
+planet_event_weights = [weights .* di_tplot_flat[indices] for (indices, weights) in zip(planet_bin_indices, planet_bin_weights)]
+# ------------------------------------------------------------------------------ #
+
 
 # ----------------------------  MCMC Fitting  ---------------------------------- #
-@everywhere function compute_loglike_posterior(lam, planet_bin_indices, planet_bin_weights)
-"""
-Marginalized inhomogeneous-Poisson likelihood for uncertain planet properties.
-"""
+@everywhere function compute_loglike_posterior(base_model, di_tplot_matrix, stellar_mass_centres, gamma, planet_cell_indices, 
+    planet_star_indices, planet_event_weights)
 
-    lam_flat = vec(lam)
+    model_flat   = vec(base_model)
+    star_weights = stellar_mass_centres.^gamma
 
-    # Usual Poisson expected-number penalty
-    loglike = -sum(lam_flat)
+    # Expected-number penalty across the survey
+    loglike = -dot(model_flat, di_tplot_matrix * star_weights)
 
-    @inbounds for planet_idx in eachindex(planet_bin_indices)
-        
-        # Extract the probability for each bin
-        indices = planet_bin_indices[planet_idx]
-        weights = planet_bin_weights[planet_idx]
+    @inbounds for idx in eachindex(planet_cell_indices)
 
-        marginalized_planet_prob = zero(eltype(lam_flat))
+        cell_indices = planet_cell_indices[idx]
+        star_indices = planet_star_indices[idx]
+        weights      = planet_event_weights[idx]
 
-        for sample_bin_idx in eachindex(indices)
-            marginalized_planet_prob += weights[sample_bin_idx] * lam_flat[indices[sample_bin_idx]]
+        # Sum the likelihood contribution over the planet's possible bins
+        marginalized_planet_prob = zero(loglike)
+
+        for i in eachindex(cell_indices)
+            marginalized_planet_prob += weights[i] * model_flat[cell_indices[i]] * star_weights[star_indices[i]]
         end
 
-        if !(marginalized_planet_prob > zero(marginalized_planet_prob)) || !isfinite(marginalized_planet_prob)
-            return -Inf
-        end
-
+        marginalized_planet_prob > 0 || return -Inf
         loglike += log(marginalized_planet_prob)
     end
 
     return loglike
 end
 
-@everywhere @model function power_law_model(planet_bin_indices, planet_bin_weights, di_tplot, di_stellar_masses, di_analysis_regions, di_bin_edges)
+
+@everywhere @model function power_law_model(planet_cell_indices, planet_star_indices, planet_event_weights, di_tplot_matrix, stellar_mass_centres, di_analysis_regions, di_bin_edges)
 """
 MCMC Driver 
 """
@@ -508,18 +517,17 @@ MCMC Driver
 
     # Compute the model normalised by the tongue plot for the given set of OR parameters
     di_predictions = power_law_smooth(model_params, di_analysis_regions, di_bin_edges)
-    di_predictions = di_predictions .* di_tplot
 
-    # Marginalize each detected planet over its full Orbituary posterior.
-    di_loglike = compute_loglike_posterior(di_predictions, planet_bin_indices, planet_bin_weights)
+    # Apply stellar scaling and marginalize the detected planets
+    di_loglike = compute_loglike_posterior(di_predictions, di_tplot_matrix, stellar_mass_centres, gamma, planet_cell_indices, planet_star_indices, planet_event_weights)
 
     # Add total log-likelihood to model
     Turing.@addlogprob!(di_loglike)
 end
 
-# Run the sampler using Turing’s NUTS sampler
-model_instance = power_law_model(planet_bin_indices, planet_bin_weights, di_tplot_masked, direct_imaging_data[:stellar_masses],
-    direct_imaging_analysis_regions, di_bin_edges)
+# Run the sampler using Turing's NUTS sampler
+model_instance = power_law_model(planet_cell_indices, planet_star_indices, planet_event_weights,
+    di_tplot_matrix, stellar_mass_centres, direct_imaging_analysis_regions, di_bin_edges)
 # ------------------------------------------------------------------------------ #
 
 # ------------------------------  Multi-threading  ----------------------------- #

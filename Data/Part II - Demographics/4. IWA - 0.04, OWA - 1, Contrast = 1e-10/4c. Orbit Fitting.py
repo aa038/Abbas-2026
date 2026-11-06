@@ -15,7 +15,7 @@ The observing log for the current IWA x constrast floor combination
 Outputs:
 A multi-index dataframe with the orbit fits [Indices --> PlanetID, Epoch: Each planet at each observational epoch] stored as a .pkl file
 
-    4b. Orbit Fits.pkl
+    4c. Orbit Fits.pkl
 
 Notes:
 - The column names for the output multiindex Dataframe are:
@@ -39,7 +39,7 @@ from orbituary.orbituary_interface import fit_orbit
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>> USER-TUNABLE LIMITS <<<<<<<<<<<<<<<<<<<<<<<<<< #
 obs_log_file     = "4a. Observing Log.csv"   # Observing Log from Part a.
-output_file_name = "4b. Orbit Fits.pkl"
+output_file_name = "4c. Orbit Fits.pkl"
 cadence_name     = "Adaptive, C: 1e-10"
 
 import numpy as np

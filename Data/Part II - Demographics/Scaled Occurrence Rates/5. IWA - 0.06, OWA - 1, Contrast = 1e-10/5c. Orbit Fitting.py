@@ -39,7 +39,7 @@ from orbituary.orbituary_interface import fit_orbit
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>> USER-TUNABLE LIMITS <<<<<<<<<<<<<<<<<<<<<<<<<< #
 obs_log_file     = "5a. Observing Log.csv"   # Observing Log from Part a.
-output_file_name = "5b. Orbit Fits.pkl"
+output_file_name = "5c. Orbit Fits.pkl"
 cadence_name     = "Adaptive, C: 1e-10"
 
 import numpy as np
@@ -50,8 +50,8 @@ np.random.seed(SEED)
 SEP_UNCERTAINTY = 0.003             # arcsec; Should match part a.
 SMA_BOUNDS      = (0.1, 15.0)       # AU; Should match part a.
 NUM_ORBITS      = 500
-MCMC_WALKERS    = 100
-MCMC_STEPS      = 20_000
+MCMC_WALKERS    = 50
+MCMC_STEPS      = 10_000
 MCMC_BURNIN     = 2_000
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< #
 

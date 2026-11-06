@@ -276,6 +276,9 @@ def observe_star_once(star_name: str, t_year: float):
     stars_df.at[s_idx, 'NextObs'] = np.nan  
     # Time the star was last observed i.e now!
     stars_df.at[s_idx, 'LastObs'] = t_year
+
+    # Log every star visit, including stars without planets
+    StarVisitLog.loc[len(StarVisitLog)] = [star_name, int(stars_df.at[s_idx, 'NObs']), float(t_year)]
 # --------------------------------------------------------------------------- #
 
 # ---------- Section 3: Orbit fitting + HZ classification utilities --------- #
@@ -332,13 +335,31 @@ def fit_planet_orbit(planet_id, star_name):
     if times.size == 0:
         return None
 
+    # If the orbit fits exist in the cache, return it
+    n_det = times.size
+
+    if planet_id in OrbitCache:
+
+        # Retrieve the cached orbits
+        cached_n_det, cached_orbits = OrbitCache[planet_id]
+
+        # Do the orbit fits match the current number of detections?
+        if cached_n_det == n_det:
+            return cached_orbits
+
     try:
         pa_uncertainty = np.degrees(SEP_UNCERTAINTY/seps)
 
         orbits, diagnostics = fit_orbit(times, seps, pas, M_sol, d_pc,
             sep_uncertainty=SEP_UNCERTAINTY, pa_uncertainty=pa_uncertainty, sma_bounds=SMA_BOUNDS, num_orbits=NUM_ORBITS,
             mcmc_steps=MCMC_STEPS, mcmc_burnin=MCMC_BURNIN, progress=None)
+
+        # Save the orbit fit for easy lookup
+        if not orbits.empty:
+            OrbitCache[planet_id] = (n_det, orbits)
+
         return orbits
+
     except Exception as e:
         print(f"fit_orbit failed for PlanetID {planet_id}: {e}")
         return None
@@ -757,8 +778,11 @@ planets_df = planets_df[planets_df['P_yr'] < 10]
 #       - Boolean variable informing us if the all 8 (or maxObs) observations are complete
 
 
-# ---- 1. Star catalog (subset of the planet catalog) ---- #
-stars_df = (planets_df.drop_duplicates('HDName')[['HDName','Spec','d_pc','L_sol','M_sol']].copy())
+#----- Star Catalog ----#
+# Include every target, including stars without simulated planets
+star_catalog = pd.read_csv(data_dir / "HWO Stars.csv").rename(columns={'SpecType': 'Spec', 'Dist': 'd_pc', 'L': 'L_sol', 'M': 'M_sol'})
+stars_df     = star_catalog[['HDName', 'Spec', 'd_pc', 'L_sol', 'M_sol']].copy()
+# ------- #
 
 # Precompute HZ edges per star (handy later)
 hz_edges = np.array([HZ(L) for L in stars_df['L_sol'].values])
@@ -782,11 +806,19 @@ stars_df['LastObs'] = np.nan
 # For easy scaling to multi-planet systems in the future, NDet is defined as a property of a star
 # For the single planet uniform cadence, it was defined as a property of a star for computing ease
 planets_df['NDet'] = 0
+
+#----- Orbit Fit Cache ----#
+OrbitCache = {}
+# ------- #
   
 
 # Observation log (one row per attempted epoch per planet)
 ObsLog = pd.DataFrame(columns=['PlanetID','StarName','SMA_AU','ecc','Rp_REarth','Mp_MEarth','d_pc','M_sol','L_sol',
     'Sep','PA','3dDist','PhaseFunc','DetStatus','NDet','NObs','LastObs'])
+
+#----- Star Visit Log ----#
+StarVisitLog = pd.DataFrame(columns=['StarName', 'NObs', 'LastObs'])
+# ------- #
 
 # Convenience indices for fast lookup
 # (Optional but nice for speed once loops start)
@@ -893,6 +925,7 @@ def run_mission(save_csv=True, verbose=True):
             if col in out.columns:
                 out[col] = np.round(out[col].astype(float), 6)
         out.to_csv(curr_dir / "5a. Observing Log.csv", index=False)
+        StarVisitLog.to_csv(curr_dir / "5a. Star Visit Log.csv", index=False)
         if verbose:
             print(f"\nSaved {len(out)} rows to 5a. Observing Log.csv")
 

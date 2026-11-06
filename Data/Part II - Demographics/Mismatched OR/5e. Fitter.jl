@@ -50,6 +50,7 @@ addprocs(11)
 @everywhere using StatsBase: quantile
 @everywhere using StatsFuns: logfactorial
 @everywhere using ForwardDiff
+@everywhere using LinearAlgebra
 @everywhere using Distributions
 
 # Define type aliases for convenience (using the default Float64)
@@ -331,7 +332,6 @@ end
     alpha   = model_params[:alpha]
     beta    = model_params[:beta]
     freq    = model_params[:freq]
-    gamma   = model_params[:gamma]
     e_alpha = model_params[:e_alpha]
     e_beta  = model_params[:e_beta]
 
@@ -345,9 +345,6 @@ end
     ecc_lower = bin_edges[:ecc][1]
     ecc_upper = bin_edges[:ecc][2]
 
-    stellar_mass_lower = bin_edges[:stellar_mass][1]
-    stellar_mass_upper = bin_edges[:stellar_mass][2]
-    stellar_mass_centres = 0.5 .* (stellar_mass_lower .+ stellar_mass_upper)
 
     # ----- Mass term ----- #
     if abs(alpha+1) < 1e-3
@@ -387,8 +384,6 @@ end
 
     model = reshape(model, size(model,1), size(model,2), 1) .* reshape(ecc_terms, 1, 1, :)
 
-    stellar_term = (stellar_mass_centres ./ 1.0).^gamma
-    model = model .* reshape(stellar_term, 1, 1, 1, :)
     # --------------------------------- #
 
     return model
@@ -428,42 +423,59 @@ planet_bin_indices, planet_bin_weights, planet_ids = create_posterior_event_weig
 
 println("Loaded posterior likelihood contributions for $(length(planet_ids)) planets")
 
+#----- Likelihood Setup ----#
+# Flatten the planet grid while retaining stellar mass bins as columns
+n_cells         = prod(size(di_tplot_masked)[1:3])
+di_tplot_matrix = reshape(di_tplot_masked, n_cells, :)
+
+# Retain the original stellar mass bin centres
+stellar_mass_lower, stellar_mass_upper = di_bin_edges[:stellar_mass]
+stellar_mass_centres = 0.5 .* (stellar_mass_lower .+ stellar_mass_upper)
+
+# Decode each occupied posterior bin once
+planet_cell_indices = [mod1.(indices, n_cells) for indices in planet_bin_indices]
+planet_star_indices = [div.(indices .- 1, n_cells) .+ 1 for indices in planet_bin_indices]
+
+# Fold the fixed completeness values into the posterior weights
+di_tplot_flat        = vec(di_tplot_masked)
+planet_event_weights = [weights .* di_tplot_flat[indices] for (indices, weights) in zip(planet_bin_indices, planet_bin_weights)]
+# ------- #
+
 
 
 # ----------------------------  MCMC Fitting  ---------------------------------- #
-@everywhere function compute_loglike_posterior(lam, planet_bin_indices, planet_bin_weights)
-"""
-Marginalized inhomogeneous-Poisson likelihood for uncertain planet properties.
-"""
+@everywhere function compute_loglike_posterior(base_model, di_tplot_matrix, stellar_mass_centres, gamma, planet_cell_indices,
+    planet_star_indices, planet_event_weights)
 
-    lam_flat = vec(lam)
+    model_flat   = vec(base_model)
+    star_weights = stellar_mass_centres.^gamma
 
-    # Usual Poisson expected-number penalty
-    loglike = -sum(lam_flat)
+    # Expected-number penalty across the survey
+    loglike = -dot(model_flat, di_tplot_matrix * star_weights)
 
-    @inbounds for planet_idx in eachindex(planet_bin_indices)
-        
-        # Extract the probability for each bin
-        indices = planet_bin_indices[planet_idx]
-        weights = planet_bin_weights[planet_idx]
+    @inbounds for idx in eachindex(planet_cell_indices)
 
-        marginalized_planet_prob = zero(eltype(lam_flat))
+        cell_indices = planet_cell_indices[idx]
+        star_indices = planet_star_indices[idx]
+        weights      = planet_event_weights[idx]
 
-        for sample_bin_idx in eachindex(indices)
-            marginalized_planet_prob += weights[sample_bin_idx] * lam_flat[indices[sample_bin_idx]]
+        # Sum the likelihood contribution over the planet's possible bins
+        marginalized_planet_prob = zero(loglike)
+
+        for i in eachindex(cell_indices)
+            marginalized_planet_prob += weights[i] * model_flat[cell_indices[i]] * star_weights[star_indices[i]]
         end
 
         if !(marginalized_planet_prob > zero(marginalized_planet_prob)) || !isfinite(marginalized_planet_prob)
             return -Inf
         end
-
         loglike += log(marginalized_planet_prob)
     end
 
     return loglike
 end
 
-@everywhere @model function power_law_model(planet_bin_indices, planet_bin_weights, di_tplot, di_stellar_masses, di_analysis_regions, di_bin_edges)
+@everywhere @model function power_law_model(planet_cell_indices, planet_star_indices, planet_event_weights, di_tplot_matrix, stellar_mass_centres, di_analysis_regions, di_bin_edges)
 """
 MCMC Driver 
 """
@@ -488,20 +500,17 @@ MCMC Driver
         :e_beta => e_beta
     )
 
-    # Compute the model normalised by the tongue plot for the given set of OR parameters
+    # Build the 3D planet model and apply stellar scaling in the likelihood
     di_predictions = power_law_smooth(model_params, di_analysis_regions, di_bin_edges)
-    di_predictions = di_predictions .* di_tplot
-
-    # Marginalize each detected planet over its full Orbituary posterior.
-    di_loglike = compute_loglike_posterior(di_predictions, planet_bin_indices, planet_bin_weights)
+    di_loglike = compute_loglike_posterior(di_predictions, di_tplot_matrix, stellar_mass_centres, gamma, planet_cell_indices, planet_star_indices, planet_event_weights)
 
     # Add total log-likelihood to model
     Turing.@addlogprob!(di_loglike)
 end
 
 # Run the sampler using Turing’s NUTS sampler
-model_instance = power_law_model(planet_bin_indices, planet_bin_weights, di_tplot_masked, direct_imaging_data[:stellar_masses],
-    direct_imaging_analysis_regions, di_bin_edges)
+model_instance = power_law_model(planet_cell_indices, planet_star_indices, planet_event_weights,
+    di_tplot_matrix, stellar_mass_centres, direct_imaging_analysis_regions, di_bin_edges)
 # ------------------------------------------------------------------------------ #
 
 # Set the number of chains

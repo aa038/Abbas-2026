@@ -260,7 +260,7 @@ for _, row in stars.iterrows():
             "inc_rad":   inc[j],
             "aop_rad":   aop[j],
             "pan_rad":   pan[j],
-            "epp_yr":    epp[j],
+            "epp_yr":    epp[j]
         })
 
 # Save as a .csv

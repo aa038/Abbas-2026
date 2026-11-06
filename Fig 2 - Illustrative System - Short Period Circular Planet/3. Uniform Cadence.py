@@ -311,7 +311,7 @@ while mission_clock < mission_end:
         else:
             # ObsLog Cols 10-13. 
             # 2D Sep (in arcsec), PA (in degrees), 3D planet-star sep (in AU), Phase Func
-            Obs_row.extend([sep_logged, pa_logged, r3d_au, phase_func])
+            Obs_row.extend([np.nan, np.nan, r3d_au, phase_func])
 
             Obs_row.append(0)  # Not detected, ObsLog Col. 14
 
@@ -341,5 +341,5 @@ ObsLog['HZ'] = hz_mask
 # --------------------------------------------------------------------------- #
 
 # Save the observing log as a .csv
-ObsLog = ObsLog.round(3)
+ObsLog = ObsLog.round(6)
 ObsLog.to_csv(curr_dir / "3. Observing Log.csv", index=False)

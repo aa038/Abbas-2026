@@ -14,7 +14,11 @@ from pathlib import Path
 from orbituary.solve_orbit import solve_orbit
 from PlotStyle import plotStyle
 
-from forecaster import optimized_mass_to_radius
+curr_dir       = Path(__file__).resolve().parent
+forecaster_dir = curr_dir.parent.parent / "Forecaster"
+sys.path.insert(0, str(forecaster_dir))
+
+import mr_forecast as mr
 
 plotStyle()
 
@@ -63,7 +67,6 @@ def Inclinations(num_planets):
     inclinations (np.array): Inclination angles in degrees, from 0 to 180, favoring edge-on orientations (i ~ 90 degrees).
     """
     # Generate uniform numbers from -1 to 1, and take the arccos to get inclination angles with a sine distribution 
-    # (This blew my mind! Taking the arccos of a uniform distrbution gives a sine distribution)
     cos_inclinations = np.random.uniform(-1, 1, num_planets)
     inc = np.degrees(np.arccos(cos_inclinations))
 
@@ -109,22 +112,45 @@ def EpochOfPeriastronPassage(P, missionStart, num_planets):
     return epp
 
 
-def RadiusFromMass(masses, num_planets, n_samples=1000):
+def RadiusFromMass(masses, num_planets):
     """
-    Generate Earth-like masses and radii with small random variations.
-
-    Parameters:
-    masses (np.array): Planet masses in Earth masses.
-    num_planets (int): Number of planets to generate.
-
-    Returns:
-    radii (np.array): Planet radii in Earth radii.
+    Draw one radius per planet from the Forecaster mass-radius distribution.
     """
 
-    masses = np.ones(num_planets) * masses
+    masses = np.broadcast_to(masses, (num_planets,))
+    radii  = np.empty(num_planets)
 
-    # Convert masses to radii using optimized forecaster
-    radii = optimized_mass_to_radius(masses)
+    # Process the hyperparameter draws in manageable batches
+    batch_size = 10000
+
+    for start_idx in range(0, num_planets, batch_size):
+
+        end_idx = min(start_idx + batch_size, num_planets)
+        n_batch = end_idx - start_idx
+
+        # Draw one Forecaster parameter set per planet
+        log_mass = np.log10(masses[start_idx:end_idx])
+        hyper    = mr.all_hyper[rng.integers(len(mr.all_hyper), size=n_batch)]
+
+        slopes      = hyper[:, 1:5]
+        scatter     = hyper[:, 5:9]
+        transitions = hyper[:, 9:12]
+
+        # Compute the continuous piecewise mass-radius relation
+        intercepts       = np.empty_like(slopes)
+        intercepts[:, 0] = hyper[:, 0]
+
+        for i in range(1, 4):
+            intercepts[:, i] = intercepts[:, i-1] + transitions[:, i-1] * (slopes[:, i-1] - slopes[:, i])
+
+        # Select the appropriate mass regime for each planet
+        regime = np.sum(log_mass[:, None] >= transitions, axis=1)
+        rows   = np.arange(n_batch)
+
+        log_radius = intercepts[rows, regime] + slopes[rows, regime] * log_mass
+
+        # Include the intrinsic radius scatter
+        radii[start_idx:end_idx] = 10.0 ** rng.normal(log_radius, scatter[rows, regime])
 
     return masses, radii
 
@@ -137,7 +163,7 @@ def assign_albedo(mass_earth):
     albedo = np.zeros_like(mass_earth, dtype=float)
 
     small_planet = (mass_earth < 10)
-    albedo[small_planet] = np.clip(rng.normal(0.367, 0.05, size=small_planet.sum()), 0.15, 0.60)
+    albedo[small_planet] = np.clip(rng.normal(0.3, 0.05, size=small_planet.sum()), 0.15, 0.60)
 
     sub_n = (mass_earth >= 10) & (mass_earth < 95.16)
     albedo[sub_n] = np.clip(rng.beta(2.5, 5, size=sub_n.sum()), 0.15, 0.60)  # peak around 0.2
@@ -424,32 +450,19 @@ def generate_survey_completeness(stars_df, mass_centers, sma_centers, ecc_center
     return survey_completeness, survey_completeness_4d
 
 
-def build_epoch_lookup_from_obslog(obslog, stars_df, max_epochs=N_EPOCHS):
-    """
-    Build a dictionary mapping each star to its actual observation times.
-
-    The observing log has one row per planet per visit, so we take the unique
-    LastObs values for each star.
-    """
-
-    star_col = "StarName"
-    time_col = "LastObs"
+def build_epoch_lookup_from_obslog(obslog, stars_df):
 
     epoch_lookup = {}
 
     for star_name in stars_df["HDName"]:
-        times = obslog.loc[obslog[star_col] == star_name, time_col].dropna().astype(float).to_numpy()
 
-        # The log has duplicate times because every planet gets a row per visit.
-        # Round before unique to avoid tiny floating-point differences.
-        times = np.unique(np.round(times, 8))
-        times = np.sort(times)
+        visits = obslog.loc[obslog["StarName"] == star_name, ["NObs", "LastObs"]].sort_values("NObs")
+
+        times  = np.unique(np.round(visits["LastObs"].to_numpy(), 8))
 
         epoch_lookup[star_name] = times
 
-
     return epoch_lookup
-
 
 if __name__ == '__main__':
 
@@ -465,10 +478,10 @@ if __name__ == '__main__':
     stars = pd.read_csv(data_dir / 'HWO Stars.csv')
 
     # Read in the observing log
-    obslog = pd.read_csv(curr_dir / '5a. Observing Log.csv')
+    obslog = pd.read_csv(curr_dir / '5a. Star Visit Log.csv')
     
     # Build actual adaptive visit schedule for each star
-    epoch_lookup = build_epoch_lookup_from_obslog(obslog, stars, max_epochs=N_EPOCHS)
+    epoch_lookup = build_epoch_lookup_from_obslog(obslog, stars)
     # ------------------------------------------------------------------------------ #
 
     # -----------------------------  TONGUE PLOT SETUP  ---------------------------- #

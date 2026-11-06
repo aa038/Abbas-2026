@@ -57,18 +57,18 @@ from orbituary.orbituary_interface import fit_orbit
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>> USER-TUNABLE LIMITS <<<<<<<<<<<<<<<<<<<<<<<<<< #
 #obs_log_file = "2. UC Observing Log - 2.5e-11.csv"   # Observing Log from Part 2/3
 #obs_log_file = "3. AC Observing Log - 2.5e-11.csv"
-#obs_log_file = "2. UC Observing Log - 4e-11.csv"
-obs_log_file = "3. AC Observing Log - 4e-11.csv"
+obs_log_file = "2. UC Observing Log - 4e-11.csv"
+#obs_log_file = "3. AC Observing Log - 4e-11.csv"
 
 #output_file_name = "4. UC Fits - 2.5e-11.pkl"
 #output_file_name = "4. AC Fits - 2.5e-11.pkl"
-#output_file_name = "4. UC Fits - 4e-11.pkl"
-output_file_name = "4. AC Fits - 4e-11.pkl"
+output_file_name = "4. UC Fits - 4e-11.pkl"
+#output_file_name = "4. AC Fits - 4e-11.pkl"
 
 #cadence_name  = "UC: 3 months, C: 2.5e-11"
 #cadence_name  = "AC: 3 months, C: 2.5e-11"
-#cadence_name  = "UC: 3 months, C: 4e-11"
-cadence_name  = "AC: 3 months, C: 4e-11"
+cadence_name  = "UC: 3 months, C: 4e-11"
+#cadence_name  = "AC: 3 months, C: 4e-11"
 
 
 SEP_UNCERTAINTY = 0.003        # arcsec

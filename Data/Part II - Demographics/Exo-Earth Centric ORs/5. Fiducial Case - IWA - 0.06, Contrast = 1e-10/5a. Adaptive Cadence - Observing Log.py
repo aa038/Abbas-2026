@@ -345,12 +345,25 @@ def fit_planet_orbit(planet_id, star_name):
     if times.size == 0:
         return None
 
+    n_det = times.size
+
+    # Check the cache for an existing orbit fit
+    if planet_id in OrbitCache:
+        cached_n_det, cached_orbits = OrbitCache[planet_id]
+
+        if cached_n_det == n_det:
+            return cached_orbits
+
     try:
         pa_uncertainty = np.degrees(SEP_UNCERTAINTY/seps)
 
         orbits, diagnostics = fit_orbit(times, seps, pas, M_sol, d_pc,
             sep_uncertainty=SEP_UNCERTAINTY, pa_uncertainty=pa_uncertainty, sma_bounds=SMA_BOUNDS, num_orbits=NUM_ORBITS,
             mcmc_steps=MCMC_STEPS, mcmc_burnin=MCMC_BURNIN, progress=None)
+
+        if not orbits.empty:
+            OrbitCache[planet_id] = (n_det, orbits)
+            
         return orbits
     except Exception as e:
         print(f"fit_orbit failed for PlanetID {planet_id}: {e}")
@@ -397,14 +410,14 @@ def hz_confidence(orbit_fits, L_sol):
 
 def evaluate_star_for_stopping(star_name):
     """
-    True only when every detected planet is confidently not an exo-Earth.
+    Stop after screening if there are no detections or all are confidently non-exo-Earths.
     """
 
     detected = planets_df[(planets_df['HDName'] == star_name) & (planets_df['NDet'] > 0)]
 
-    # No detections means we have not ruled out an exo-Earth
+    # Stop zero-detection stars after the screening visits
     if detected.empty:
-        return False
+        return True
 
     L_sol = float(stars_df.iloc[star_idx[star_name]]['L_sol'])
     radius_min, radius_max = EXO_EARTH_RADIUS_LIMS
@@ -834,7 +847,8 @@ stars_df['LastObs']              = np.nan
 # For easy scaling to multi-planet systems in the future, NDet is defined as a property of a star
 # For the single planet uniform cadence, it was defined as a property of a star for computing ease
 planets_df['NDet'] = 0
-  
+
+OrbitCache = {}
 
 # Observation log (one row per attempted epoch per planet)
 ObsLog = pd.DataFrame(columns=['PlanetID','StarName','SMA_AU','ecc','Rp_REarth','Mp_MEarth','d_pc','M_sol','L_sol',
@@ -941,14 +955,14 @@ def run_mission(save_csv=True, verbose=True):
             if verbose:
                 print(f"-> {star_name}: reached {maxObs} visits. Marked done.")
 
-        # Starting at epoch 3, stop whenever all detected planets have been confirmed as non-exo-Earths
+        # Starting at epoch 3, stop for zero detections or confirmed non-exo-Earth detections
         elif n_obs >= SCREENING_EPOCHS and evaluate_star_for_stopping(star_name):
 
             stars_df.at[sidx, 'Done']    = True
             stars_df.at[sidx, 'NextObs'] = np.nan
 
             if verbose:
-                print(f"-> {star_name}: all detected planets confirmed non-exo-Earth. Marked done.")
+                print(f"-> {star_name}: no detected exo-Earth candidates after screening. Marked done.")
 
         # Otherwise continue with the existing scheduler.
         else:

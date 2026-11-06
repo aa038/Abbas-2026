@@ -39,7 +39,7 @@ from orbituary.orbituary_interface import fit_orbit
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>> USER-TUNABLE LIMITS <<<<<<<<<<<<<<<<<<<<<<<<<< #
 obs_log_file     = "2a. Observing Log.csv"   # Observing Log from Part a.
-output_file_name = "2b. Orbit Fits.pkl"
+output_file_name = "2c. Orbit Fits.pkl"
 cadence_name     = "Adaptive, C: 1e-9"
 
 import numpy as np

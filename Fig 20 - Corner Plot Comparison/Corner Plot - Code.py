@@ -32,7 +32,7 @@ plt.rcParams['xtick.minor.size'] = 2
 plt.rcParams['ytick.minor.size'] = 2
 
 PERIOD_MIN = 0.03
-PERIOD_MAX = 6.0
+PERIOD_MAX = 10.0
 ECC_MIN = 1e-4
 ECC_MAX = 0.99
 

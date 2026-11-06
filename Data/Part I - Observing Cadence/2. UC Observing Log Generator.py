@@ -39,14 +39,17 @@ import time
 
 # solve_orbit is a local library that will need to be installed
 # Installation intructions can be found in REQUIREMENTS.md in the root directory
-from solve_orbit import solve_orbit
+from orbituary.solve_orbit import solve_orbit
+
+SEED = 42
+rng  = np.random.default_rng(SEED)
 
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>> USER-TUNABLE LIMITS <<<<<<<<<<<<<<<<<<<<<<<<<< #
-CONTRAST_FLOOR   = 2.5e-11
-#CONTRAST_FLOOR   = 4e-11
+#CONTRAST_FLOOR   = 2.5e-11
+CONTRAST_FLOOR   = 4e-11
 
-output_file_name = "2. UC Observing Log - 2.5e-11.csv"
-#output_file_name = "2. UC Observing Log - 4e-11.csv"
+#output_file_name = "2. UC Observing Log - 2.5e-11.csv"
+output_file_name = "2. UC Observing Log - 4e-11.csv"
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< #
 
 # ----------------- Constants ------------------ #
@@ -76,6 +79,8 @@ PC_TO_M    = 3.086e16          # 1 pc in metres (Distances to stars are in pc)
 
 h = 6.626e-34                  # Planck's constant (J·s)
 c = 3e8                        # Speed of light (m/s)
+
+SEP_UNCERTAINTY = 0.003         # arcsec; same uncertainty assumed by the orbit fitter
 # ---------------------------------------------- #
 
 
@@ -294,19 +299,26 @@ while mission_clock < mission_end:
         # See detailed in REQUIREMENTS.md in the root directory
         DetParams = solve_orbit(sma, ecc, inc, aop, pan, epp, P, mission_clock, d)
 
-        # ObsLog Cols 10-13. 
-        # 2D Sep (in arcsec), PA (in degrees), 3D planet-star sep (in AU), Phase Func
-        Obs_row.extend(DetParams)
-
         # Run detection checks (Within working angles AND above the contrast floor)
         check1 = sepCheck(DetParams)
         check2 = contrastCheck(DetParams, albedo, Rp)
 
+        sep_true, pa_true, r3d_au, phase_func = DetParams
+
         # Check if the planet is detected
         if check1 and check2:
             planets_df.loc[planets_df['PlanetID'] == planet['PlanetID'], 'NDet'] += 1
+
+            # Generate measured separation and PA with the uncertainty assumed by the orbit fitter
+            pa_uncertainty_deg = np.degrees(SEP_UNCERTAINTY / sep_true)
+            sep_logged = rng.normal(loc=sep_true, scale=SEP_UNCERTAINTY)
+            pa_logged  = rng.normal(loc=pa_true, scale=pa_uncertainty_deg) % 360.0
+
+            Obs_row.extend([sep_logged, pa_logged, r3d_au, phase_func])
             Obs_row.append(1)  # Detected, ObsLog Col. 14
         else:
+            # A nondetection does not provide measured astrometry
+            Obs_row.extend([np.nan, np.nan, r3d_au, phase_func])
             Obs_row.append(0)  # Not detected, ObsLog Col. 14
 
         # ObsLog Cols. 15-17: NDet, NObs (star), LastObs (star)
@@ -335,7 +347,7 @@ ObsLog['HZ'] = hz_mask
 # --------------------------------------------------------------------------- #
 
 # Save the observing log as a .csv
-ObsLog = ObsLog.round(3)
+ObsLog = ObsLog.round(6)
 ObsLog.to_csv(curr_dir / f"{output_file_name}", index=False)
 
 

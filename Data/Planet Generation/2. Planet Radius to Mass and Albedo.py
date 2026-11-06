@@ -24,8 +24,6 @@ import pandas as pd
 from pathlib import Path
 import astropy.units as u
 
-# Load the forecaster modules
-
 
 # ----------------------------  Reproducibility  ---------------------------- #
 SEED = 42  # set to None for non-deterministic runs
@@ -38,6 +36,8 @@ curr_dir = Path(__file__).resolve().parent
 
 planet_df = pd.read_csv(curr_dir / "SAG13 Planet Catalog.csv")
 planet_df = planet_df[planet_df['P_yr'] < 10]
+
+
 # --------------------------------------------------------------------------- #
 
 
@@ -72,11 +72,11 @@ def assign_albedo(mass_earth):
     """
     albedo = np.zeros_like(mass_earth, dtype=float)
 
-    rocky = (mass_earth < 2.04)
-    albedo[rocky] = np.clip(rng.normal(0.30, 0.05, size=rocky.sum()), 0.15, 0.60)
+    small_planet = (mass_earth < 10)
+    albedo[small_planet] = np.clip(rng.normal(0.3, 0.05, size=small_planet.sum()), 0.15, 0.60)
 
-    sub_n = (mass_earth >= 2.04) & (mass_earth < 95.16)
-    albedo[sub_n] = rng.beta(2, 5, size=sub_n.sum())  # peak around 0.2
+    sub_n = (mass_earth >= 10) & (mass_earth < 95.16)
+    albedo[sub_n] = np.clip(rng.beta(2.5, 5, size=sub_n.sum()), 0.15, 0.60)  # peak around 0.2
 
     gas = (mass_earth >= 95.16) & (mass_earth < 317.8)
     albedo[gas] = np.clip(rng.normal(0.45, 0.07, size=gas.sum()), 0.25, 0.60)
@@ -88,7 +88,6 @@ def assign_albedo(mass_earth):
     albedo[bd] = rng.uniform(0.01, 0.05, size=bd.sum())
 
     return albedo
-
 
 planet_df["albedo"] = assign_albedo(planet_df['Mp_Mearth'].to_numpy())
 # --------------------------------------------------------------------------- #
@@ -109,4 +108,4 @@ planet_df['HZ'] = hz_mask
 # --------------------------------------------------------------------------- #
 
 # Format to 4 significant figures and save
-planet_df.to_csv(curr_dir / "2. Planet Catalog w Mass.csv", index=False, float_format="%.3f")
+planet_df.to_csv(curr_dir / "SAG13 Planet Catalog.csv", index=False, float_format="%.3f")

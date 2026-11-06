@@ -121,7 +121,10 @@ for planet_id, planet_fits in fits_df.groupby('PlanetID', sort=False):
     posterior_tables.append(samples)
 
 
-posterior_samples = pd.concat(posterior_tables, ignore_index=True)
+if posterior_tables:
+    posterior_samples = pd.concat(posterior_tables, ignore_index=True)
+else:
+    posterior_samples = pd.DataFrame(columns=['PlanetID', 'period', 'ecc', 'StarName', 'Rp_REarth', 'M_sol', 'FinalPosteriorEpoch', 'NDetectedEpochs'])
 posterior_samples.to_csv(curr_dir / "3d. Planet Posterior Samples.csv", index=False)
 
 print(f"Saved {len(detected)} detected planets to 3d. Detected Planets.csv")

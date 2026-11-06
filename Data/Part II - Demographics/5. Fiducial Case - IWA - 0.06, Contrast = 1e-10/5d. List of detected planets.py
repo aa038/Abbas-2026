@@ -65,9 +65,6 @@ peri = sma * (1 - ecc)
 ap   = sma * (1 + ecc)
 
 detected['HZ'] = (peri >= HZ_inner) & (ap <= HZ_outer)
-
-print(len(detected[detected['HZ'] & (detected['Rp_REarth'] > 0.8) & (detected['Rp_REarth'] < 1.4)]))
-exit()
 # ---------------------------------------------------------- #
 
 detected.to_csv(curr_dir / "5d. Detected Planets.csv", index = False)

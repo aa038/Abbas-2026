@@ -72,7 +72,7 @@ def assign_albedo(mass_earth):
     albedo = np.zeros_like(mass_earth, dtype=float)
 
     small_planet = (mass_earth < 10)
-    albedo[small_planet] = np.clip(rng.normal(0.367, 0.05, size=small_planet.sum()), 0.15, 0.60)
+    albedo[small_planet] = np.clip(rng.normal(0.3, 0.05, size=small_planet.sum()), 0.15, 0.60)
 
     sub_n = (mass_earth >= 10) & (mass_earth < 95.16)
     albedo[sub_n] = np.clip(rng.beta(2.5, 5, size=sub_n.sum()), 0.15, 0.60)  # peak around 0.2

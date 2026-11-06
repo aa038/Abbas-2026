@@ -118,7 +118,7 @@ total_ecc_range    = [1e-4, 0.99]
 all_planets_data = []
 simulation_summaries = []
 
-for sim_idx in range(5000):
+for sim_idx in range(10000):
 
     if sim_idx % 100 == 0:
         print(sim_idx)  

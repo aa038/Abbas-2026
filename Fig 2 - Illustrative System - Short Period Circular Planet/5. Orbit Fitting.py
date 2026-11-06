@@ -197,10 +197,6 @@ def plot_progressive_fits_with_HZ(orbit_dfs, observation_times, sep_obs, pa_obs,
                 y_obs = y_true[0]
 
             
-            # Convert sep and PA into a point on the Cartesian sky plane
-            x_obs =  sep_obs[j] * np.sin(np.radians(pa_obs[j])) * dStar
-            y_obs =  sep_obs[j] * np.cos(np.radians(pa_obs[j])) * dStar
-
             # Current epoch: Red (alpha = 1 if visible, alpha = 0.35 otherwise)
             if j == i:
                 ax.scatter(x_obs, y_obs, color = 'red', alpha=1.0 if visibility_flags[j] else 0.35, edgecolor = 'black', zorder = 5)

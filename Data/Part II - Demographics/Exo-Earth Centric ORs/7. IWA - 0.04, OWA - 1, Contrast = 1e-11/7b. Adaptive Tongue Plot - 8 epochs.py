@@ -125,7 +125,7 @@ def assign_albedo(mass_earth):
     albedo = np.zeros_like(mass_earth, dtype=float)
 
     small_planet = (mass_earth < 10)
-    albedo[small_planet] = np.clip(rng.normal(0.367, 0.05, size=small_planet.sum()), 0.15, 0.60)
+    albedo[small_planet] = np.clip(rng.normal(0.3, 0.05, size=small_planet.sum()), 0.15, 0.60)
 
     sub_n = (mass_earth >= 10) & (mass_earth < 95.16)
     albedo[sub_n] = np.clip(rng.beta(2.5, 5, size=sub_n.sum()), 0.15, 0.60)  # peak around 0.2
@@ -454,29 +454,17 @@ def generate_survey_completeness(stars_df, rad_centers, per_centers, ecc_centers
     return survey_completeness_4d
 
 
-def build_epoch_lookup_from_obslog(obslog, stars_df, max_epochs=N_EPOCHS):
-    """
-    Build a dictionary mapping each star to its actual observation times.
-
-    The observing log has one row per planet per visit, so we take the unique
-    LastObs values for each star.
-    """
-
-    star_col = "StarName"
-    time_col = "LastObs"
+def build_epoch_lookup_from_obslog(obslog, stars_df):
 
     epoch_lookup = {}
 
     for star_name in stars_df["HDName"]:
-        times = (obslog.loc[obslog[star_col] == star_name, time_col].astype(float).to_numpy())
 
-        # The log has duplicate times because every planet gets a row per visit.
-        # Round before unique to avoid tiny floating-point differences.
-        times = np.unique(np.round(times, 8))
-        times = np.sort(times)
+        visits = obslog.loc[obslog["StarName"] == star_name, ["NObs", "LastObs"]].sort_values("NObs")
+
+        times  = np.unique(np.round(visits["LastObs"].to_numpy(), 8))
 
         epoch_lookup[star_name] = times
-
 
     return epoch_lookup
 
@@ -493,10 +481,10 @@ if __name__ == '__main__':
     stars = pd.read_csv(data_dir / 'HWO Stars.csv')
 
     # Read in the observing log
-    obslog = pd.read_csv(curr_dir / '7a. Observing Log.csv')
+    obslog = pd.read_csv(curr_dir / '7a. Star Visit Log.csv')
 
     # Build actual adaptive visit schedule for each star
-    epoch_lookup = build_epoch_lookup_from_obslog(obslog, stars, max_epochs=N_EPOCHS)
+    epoch_lookup = build_epoch_lookup_from_obslog(obslog, stars)
     # ------------------------------------------------------------------------------ #
 
     # -----------------------------  TONGUE PLOT SETUP  ---------------------------- #

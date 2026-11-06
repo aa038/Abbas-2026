@@ -133,7 +133,7 @@ num_planets           = []
 num_HZ_planets        = []
 
 # Calculate cumulative distribution across parameters for each group
-for sim_id in range(0, 2000):
+for sim_id in range(0, 10_000):
     # If there were detected planets in the mock survey
     if sim_id in grouped.groups:
         group = grouped.get_group(sim_id)
@@ -306,8 +306,8 @@ axs[4].set_xlim([1440, 1840])
 axs[4].xaxis.set_major_locator(ticker.MultipleLocator(100))
 axs[4].xaxis.set_minor_locator(ticker.MultipleLocator(50))
 
-axs[4].yaxis.set_major_locator(ticker.MultipleLocator(100))
-axs[4].yaxis.set_minor_locator(ticker.MultipleLocator(50))
+axs[4].yaxis.set_major_locator(ticker.MultipleLocator(500))
+axs[4].yaxis.set_minor_locator(ticker.MultipleLocator(250))
 # ---------------------------------------------------------------------------- #
 
 # ----------------------------  No. of exo-Earths  --------------------------- #
@@ -330,8 +330,8 @@ axs[5].set_xlim([100, 300])
 axs[5].xaxis.set_major_locator(ticker.MultipleLocator(50))
 axs[5].xaxis.set_minor_locator(ticker.MultipleLocator(25))
 
-axs[5].yaxis.set_major_locator(ticker.MultipleLocator(100))
-axs[5].yaxis.set_minor_locator(ticker.MultipleLocator(50))
+axs[5].yaxis.set_major_locator(ticker.MultipleLocator(500))
+axs[5].yaxis.set_minor_locator(ticker.MultipleLocator(250))
 # ---------------------------------------------------------------------------- #
 
 plt.savefig(curr_dir / "fig17b_EOR_CumulativeDist.png", bbox_inches = 'tight', dpi = 300)

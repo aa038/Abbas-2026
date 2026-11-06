@@ -11,12 +11,20 @@ Input:
 Output:
     fig18_MismatchedModel.png        # Plot of the CDFs
 """
+import sys
 import numpy as np
 import pandas as pd
 from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
-from forecaster import optimized_mass_to_radius
+
+# Get the path to the current directory
+curr_dir = Path(__file__).resolve().parent
+
+forecaster_dir = curr_dir.parent / "Data" / "Forecaster"
+sys.path.insert(0, str(forecaster_dir))
+
+import mr_forecast as mr
 
 from PlotStyle import plotStyle
 plotStyle()
@@ -83,8 +91,6 @@ def compute_median_cdf(df, column, n_points=100):
     return median_x, p_values, lower_bound, upper_bound
 
 # ------------------------------------ I/O ------------------------------------- #
-# Get the path to the current directory
-curr_dir = Path(__file__).resolve().parent
 
 data_dir = curr_dir.parent / "Data" / "Part II - Demographics" / "Mismatched OR" 
 
@@ -95,7 +101,7 @@ planets_df = pd.read_csv(data_dir / "5d. Detected Planets.csv")
 mock_survey = pd.read_csv(data_dir / '5g. Mock Survey.csv')
 
 # Convert planet mass to radius using Forecaster
-mock_survey['planet_rad'] = optimized_mass_to_radius(mock_survey['planet_mass'])
+mock_survey['planet_rad'] = mr.Mpost2R(mock_survey['planet_mass'].to_numpy(dtype=float), unit="Earth", classify="No")
 # ------------------------------------------------------------------------------ #
 
 
