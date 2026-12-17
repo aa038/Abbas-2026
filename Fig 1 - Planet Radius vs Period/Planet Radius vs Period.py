@@ -48,7 +48,7 @@ in_hz = ((planets_df['sma_AU'] * (1 - planets_df['ecc']) >= hz_inner) &
          (planets_df['sma_AU'] * (1 + planets_df['ecc']) <= hz_outer))
 
 # Radius between 0.8-1.4 R_E
-exoEarths = in_hz & ((planets_df['Rp_Rearth'] > 0.8) & (planets_df['Rp_Rearth'] < 1.4))
+exoEarths = in_hz & ((planets_df['Rp_Rearth'] >= 0.8) & (planets_df['Rp_Rearth'] <= 1.4))
 # --------------------------------------------------------------------- #
 
 
